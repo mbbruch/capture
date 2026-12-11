@@ -45,9 +45,8 @@
   .sync.ok .dot { background: var(--accent); }
   .sync.err .dot { background: var(--warn); }
   .sync button { color: var(--accent); font-size: 13px; padding: 0; }
-  #settingsBtn { font-size: 22px; padding: 6px; color: var(--muted); line-height: 1; }
 
-  main { max-width: 640px; margin: 0 auto; padding: 6px 18px calc(96px + env(safe-area-inset-bottom)); }
+  main { max-width: 640px; margin: 0 auto; padding: 14px 18px calc(96px + env(safe-area-inset-bottom)); }
   .view { display: none; }
   .view.active { display: block; }
   h2 { font-size: 28px; margin: 8px 0 2px; letter-spacing: -.01em; }
@@ -142,6 +141,36 @@
   .copyrow { display: flex; gap: 8px; margin-top: 10px; }
   .copyrow button { flex: 1; padding: 12px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--card); font-weight: 600; font-size: 15px; }
 
+  /* Sync icon + popover */
+  nav.tabs button.syncbtn { flex: 0 0 52px; justify-content: center; }
+  .syncbtn .cloud { position: relative; display: block; line-height: 0; margin-top: 4px; }
+  .syncbtn .sdot { position: absolute; top: -2px; right: -4px; width: 9px; height: 9px; border-radius: 50%; background: var(--muted); border: 2px solid var(--bg); box-sizing: content-box; }
+  .syncbtn.ok .sdot { background: var(--accent); }
+  .syncbtn.err .sdot { background: var(--warn); }
+  .syncbtn.busy .sdot { background: var(--accent); animation: pulse 1s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .25; } }
+  .syncpop {
+    position: fixed; right: 12px; bottom: calc(72px + env(safe-area-inset-bottom)); width: min(300px, calc(100vw - 24px));
+    background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; z-index: 10;
+    box-shadow: 0 8px 30px rgba(0,0,0,.15);
+  }
+  .syncpop .sync { font-size: 15px; color: var(--fg); }
+  .poprow { display: flex; gap: 8px; margin-top: 12px; }
+  .poprow button { flex: 1; padding: 10px; border-radius: 10px; border: 1.5px solid var(--line); font-weight: 600; font-size: 15px; }
+  .poprow button:first-child { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+  /* Tags */
+  .tagrecent { margin-top: 10px; }
+  .tagrecent .chip, .tagchips .chip { font-size: 14px; padding: 6px 12px; }
+  .taghint { font-size: 14px; color: var(--muted); margin: 10px 2px 0; }
+  .tagchips { margin-top: 10px; }
+  .taginput { border: 1.5px dashed var(--line); background: transparent; border-radius: 999px; padding: 5px 12px; font-size: 16px; width: 104px; outline: none; }
+  .taginput:focus { border-color: var(--accent); border-style: solid; }
+  .badge.tag { background: transparent; border: 1px solid var(--line); color: var(--muted); font-weight: 500; }
+  .filterbar { display: flex; gap: 6px; overflow-x: auto; margin: 0 0 12px; padding-bottom: 2px; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+  .filterbar::-webkit-scrollbar { display: none; }
+  .filterbar .chip { flex: none; font-size: 14px; padding: 6px 12px; }
+
   /* Tabs */
   nav.tabs {
     position: fixed; left: 0; right: 0; bottom: 0; display: flex; justify-content: center;
@@ -163,15 +192,12 @@
 </style>
 </head>
 <body>
-<header>
-  <div class="sync" id="syncStatus"></div>
-  <button id="settingsBtn" aria-label="Settings">⚙︎</button>
-</header>
 
 <main>
   <div id="banner" class="banner" hidden></div>
   <section id="view-capture" class="view active">
     <textarea id="captureInput" placeholder="What just popped into your head?" enterkeyhint="done" autocomplete="off"></textarea>
+    <div class="chips tagrecent" id="recentTags"></div>
     <button id="captureBtn" class="primary">Capture</button>
     <div id="captureMsg" class="msg"></div>
     <div class="recent" id="recentBox">
@@ -198,16 +224,21 @@
     <button id="syncNow" class="secondary">Sync now</button>
     <div class="copyrow"><button id="copyUrl">Copy URL</button><button id="copyToken">Copy token</button></div>
     <p class="small">The Copy buttons are for setting up the Siri "Add task" shortcut.</p>
-    <p class="small" style="margin-top:22px">Tip: everything typed on separate lines in Capture becomes separate tasks. Completed and deleted items stay in the Google Sheet as a record.</p>
+    <p class="small" style="margin-top:22px">Tip: add #tags while capturing, like "buy stamps #errands". Lines typed separately become separate tasks. Completed and deleted items stay in the Google Sheet as a record.</p>
   </section>
 </main>
 
 <nav class="tabs"><div class="wrap">
   <button data-view="capture" class="active"><span class="ic">＋</span>Capture</button>
-  <button data-view="triage"><span class="ic">⇅</span>Sort<span class="n" id="n-triage"></span></button>
+  <button data-view="triage"><span class="ic">⇅</span>Triage<span class="n" id="n-triage"></span></button>
   <button data-view="today"><span class="ic">◉</span>Today<span class="n" id="n-today"></span></button>
   <button data-view="later"><span class="ic">☰</span>Later</button>
+  <button id="syncBtn" class="syncbtn" aria-label="Sync status"><span class="cloud"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18h10.5a4 4 0 0 0 .6-7.96A6 6 0 0 0 6.4 9.1 4.5 4.5 0 0 0 7 18z"/></svg><span class="sdot"></span></span></button>
 </div></nav>
+<div id="syncPop" class="syncpop" hidden>
+  <div class="sync" id="syncStatus"></div>
+  <div class="poprow"><button id="popSync">Sync now</button><button id="popSettings">Settings</button></div>
+</div>
 
 <script>
 (function () {
@@ -227,6 +258,7 @@
   var view = 'capture';
   var triageSkip = 0;
   var expandedId = null;
+  var filterTag = load('capture.filter.v1', '');
 
   /* ---------- data ---------- */
   function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
@@ -236,9 +268,29 @@
   function byId(id) { for (var i = 0; i < tasks.length; i++) if (tasks[i].id === id) return tasks[i]; return null; }
   function pendingCount() { return Object.keys(pending).length; }
 
-  function addTask(text) {
+  /* ---------- tags (stored as space-separated words, no #) ---------- */
+  var TAG_RE = /(^|\s)#([\p{L}\p{N}_-]{1,24})(?=[\s.,;:!?)]|$)/gu;
+  function normTag(s) { return String(s || '').replace(/^#+/, '').toLowerCase().replace(/[^\p{L}\p{N}_-]/gu, '').slice(0, 24); }
+  function tagsOf(t) { return String(t.tags || '').split(/\s+/).filter(Boolean); }
+  function uniq(a) { var seen = {}; return a.filter(function (x) { if (!x || seen[x]) return false; seen[x] = 1; return true; }); }
+  function hasTag(t, g) { return tagsOf(t).indexOf(g) >= 0; }
+  function parseCapture(line) {
+    var tags = [];
+    var text = line.replace(TAG_RE, function (m, pre, tag) { tags.push(normTag(tag)); return pre; }).replace(/\s+/g, ' ').replace(/\s+([.,;:!?)])/g, '$1').trim();
+    if (!text || /^[.,;:!?)]+$/.test(text)) return { text: line.trim(), tags: [] };   // only hashtags: keep the line as the task
+    return { text: text, tags: uniq(tags) };
+  }
+  function knownTags(limit) {   // most recently used first
+    var out = [];
+    tasks.filter(function (t) { return t.status !== 'deleted' && t.tags; })
+      .sort(function (a, b) { return b.updated - a.updated; })
+      .forEach(function (t) { tagsOf(t).forEach(function (g) { if (out.indexOf(g) < 0) out.push(g); }); });
+    return limit ? out.slice(0, limit) : out;
+  }
+
+  function addTask(text, tags) {
     var now = Date.now();
-    var t = { id: uid(), text: text, status: 'inbox', urgency: '', importance: '', due: '', notes: '', created: now, updated: now, done_at: '' };
+    var t = { id: uid(), text: text, status: 'inbox', urgency: '', importance: '', due: '', notes: '', created: now, updated: now, done_at: '', tags: (tags || []).join(' ') };
     tasks.push(t); pending[t.id] = now;
     return t;
   }
@@ -303,6 +355,7 @@
       else if (t.due === td) b += '<span class="badge">Due today</span>';
       else b += '<span class="badge">Due ' + fmtDate(t.due) + '</span>';
     }
+    tagsOf(t).forEach(function (g) { b += '<span class="badge tag">#' + esc(g) + '</span>'; });
     return b ? '<div class="badges">' + b + '</div>' : '';
   }
   function chipsHtml(t) {
@@ -310,13 +363,22 @@
       '<button class="chip ' + (t.urgency ? 'on' : '') + '" data-act="urgency">Urgent</button>' +
       '<button class="chip ' + (t.importance ? 'on' : '') + '" data-act="importance">Important</button>' +
       '<label class="chip date ' + (t.due ? 'on' : '') + '">Due <input type="date" data-act="due" value="' + esc(t.due || '') + '"></label>' +
+      '</div>' + tagChipsHtml(t);
+  }
+  function tagChipsHtml(t) {
+    var mine = tagsOf(t);
+    var choices = uniq(mine.concat(knownTags(8)));
+    return '<div class="chips tagchips">' + choices.map(function (g) {
+      return '<button class="chip tag ' + (mine.indexOf(g) >= 0 ? 'on' : '') + '" data-act="tag" data-tag="' + esc(g) + '">#' + esc(g) + '</button>';
+    }).join('') +
+      '<input class="taginput" data-act="newtag" placeholder="+ tag" enterkeyhint="done" autocapitalize="off" autocomplete="off" spellcheck="false">' +
       '</div>';
   }
 
   /* ---------- rendering ---------- */
   function editing(el) {
     var a = document.activeElement;
-    return a && el.contains(a) && (a.tagName === 'TEXTAREA' || a.type === 'date');
+    return a && el.contains(a) && (a.tagName === 'TEXTAREA' || a.type === 'date' || a.classList.contains('taginput'));
   }
 
   function render() {
@@ -325,6 +387,7 @@
     $('#n-today').textContent = nToday || '';
     renderSync();
     renderRecent();
+    renderCaptureTags();
     var el = $('#view-' + view);
     if (editing(el)) return;
     if (view === 'triage') renderTriage();
@@ -342,6 +405,8 @@
     else txt = 'Not synced yet';
     el.className = 'sync ' + cls;
     el.innerHTML = '<span class="dot"></span><span>' + txt + '</span>';
+    var state = !cfg.url ? '' : syncState === 'syncing' ? 'busy' : cls === 'err' ? 'err' : (cls === 'ok' ? 'ok' : (n ? 'err' : ''));
+    $('#syncBtn').className = 'syncbtn ' + state;
   }
 
   function renderRecent() {
@@ -356,6 +421,17 @@
     }).join('');
   }
 
+  function textHasTag(text, g) {
+    return new RegExp('(^|\\s)#' + g.replace(/[-]/g, '\\-') + '(?=[\\s.,;:!?)]|$)', 'i').test(text);
+  }
+  function renderCaptureTags() {
+    var box = $('#recentTags'), recent = knownTags(5), text = $('#captureInput').value;
+    if (!recent.length) { box.innerHTML = '<div class="taghint">Tip: add #tags like #work or #home. Your recent tags will show up here.</div>'; return; }
+    box.innerHTML = recent.map(function (g) {
+      return '<button class="chip tag ' + (textHasTag(text, g) ? 'on' : '') + '" data-tag="' + esc(g) + '">#' + esc(g) + '</button>';
+    }).join('');
+  }
+
   var triageId = null;
   function renderTriage() {
     var el = $('#view-triage'), list = inbox();
@@ -367,7 +443,7 @@
     var t = list[triageSkip % list.length];
     triageId = t.id;
     el.innerHTML =
-      '<h2>Sort</h2><div class="count">' + list.length + ' to sort · one at a time</div>' +
+      '<h2>Triage</h2><div class="count">' + list.length + ' to triage · one at a time</div>' +
       '<div class="card"><textarea class="edit" rows="2">' + esc(t.text) + '</textarea>' +
       '<div class="meta">Captured ' + ago(t.created) + '</div>' + chipsHtml(t) + '</div>' +
       '<div class="actions">' +
@@ -398,13 +474,24 @@
       '</li>';
   }
 
+  function filterBarHtml(list) {
+    var tags = uniq([].concat.apply([], list.map(tagsOf))).sort();
+    if (filterTag && tags.indexOf(filterTag) < 0) tags.unshift(filterTag);
+    if (!tags.length) return '';
+    return '<div class="filterbar"><button class="chip ' + (filterTag ? '' : 'on') + '" data-filter="">All</button>' +
+      tags.map(function (g) { return '<button class="chip ' + (filterTag === g ? 'on' : '') + '" data-filter="' + esc(g) + '">#' + esc(g) + '</button>'; }).join('') + '</div>';
+  }
+  function applyFilter(list) { return filterTag ? list.filter(function (t) { return hasTag(t, filterTag); }) : list; }
+  function filteredEmpty() { return '<div class="empty"><div class="big">Nothing tagged #' + esc(filterTag) + '</div><p>Tap All to see everything.</p></div>'; }
+
   function renderToday() {
-    var el = $('#view-today'), list = todayList(), done = doneToday();
+    var el = $('#view-today'), all = todayList(), list = applyFilter(all), done = doneToday();
     var d = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
-    var h = '<h2>Today</h2><p class="sub">' + d + '</p>';
+    var h = '<h2>Today</h2><p class="sub">' + d + '</p>' + filterBarHtml(all);
     if (list.length > TODAY_SOFT_CAP) h += '<div class="warn">That\'s ' + list.length + ' things. Pick the 3–5 that matter most and move the rest to Later.</div>';
-    if (!list.length) h += '<div class="empty"><div class="big">' + (done.length ? 'All clear' : 'Nothing planned yet') + '</div><p>' +
-      (done.length ? 'Nice work today.' : 'Sort your inbox, or pull something in from Later.') + '</p></div>';
+    if (!list.length && filterTag && all.length) h += filteredEmpty();
+    else if (!list.length) h += '<div class="empty"><div class="big">' + (done.length ? 'All clear' : 'Nothing planned yet') + '</div><p>' +
+      (done.length ? 'Nice work today.' : 'Triage your inbox, or pull something in from Later.') + '</p></div>';
     else h += '<ul class="tasks">' + list.map(function (t) { return rowHtml(t, 'today'); }).join('') + '</ul>';
     if (done.length) h += '<details class="donebox"' + (expandedInDone() ? ' open' : '') + '><summary>Done today (' + done.length + ')</summary><ul class="tasks">' +
       done.map(function (t) { return rowHtml(t, 'done'); }).join('') + '</ul></details>';
@@ -414,9 +501,10 @@
   function expandedInDone() { var t = expandedId && byId(expandedId); return t && t.status === 'done'; }
 
   function renderLater() {
-    var el = $('#view-later'), list = laterList();
-    var h = '<h2>Later</h2><p class="sub">Everything you\'ve decided to do, but not today. Dated items move to Today on their day.</p>';
-    if (!list.length) h += '<div class="empty"><div class="big">Nothing here</div><p>Items you sort as "Later" will wait here.</p></div>';
+    var el = $('#view-later'), all = laterList(), list = applyFilter(all);
+    var h = '<h2>Later</h2><p class="sub">Everything you\'ve decided to do, but not today. Dated items move to Today on their day.</p>' + filterBarHtml(all);
+    if (!list.length && filterTag && all.length) h += filteredEmpty();
+    else if (!list.length) h += '<div class="empty"><div class="big">Nothing here</div><p>Items you triage as "Later" will wait here.</p></div>';
     else h += '<ul class="tasks">' + list.map(function (t) { return rowHtml(t, 'later'); }).join('') + '</ul>';
     el.innerHTML = h;
     el.querySelectorAll('.edit').forEach(autosize);
@@ -447,13 +535,27 @@
     var ta = $('#captureInput');
     var lines = ta.value.split(/\n+/).map(function (s) { return s.trim(); }).filter(Boolean);
     if (!lines.length) { ta.focus(); return; }
-    lines.forEach(addTask); persist();
+    lines.forEach(function (line) { var p = parseCapture(line); addTask(p.text, p.tags); }); persist();
     ta.value = '';
     var n = inbox().length;
     flash((lines.length > 1 ? 'Saved ' + lines.length + ' items ✓' : 'Saved ✓') + '  ·  ' + n + ' in inbox');
     render(); scheduleSync(); ta.focus();
   }
   $('#captureBtn').addEventListener('click', capture);
+  $('#captureInput').addEventListener('input', renderCaptureTags);
+  // Tag chips under the box: keep the keyboard open (no blur), toggle the tag in the text.
+  $('#recentTags').addEventListener('mousedown', function (e) { if (e.target.closest('[data-tag]')) e.preventDefault(); });
+  $('#recentTags').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-tag]'); if (!b) return;
+    var ta = $('#captureInput'), g = b.dataset.tag, v = ta.value;
+    if (textHasTag(v, g)) {
+      v = v.replace(new RegExp('(^|\\s)#' + g.replace(/[-]/g, '\\-') + '(?=[\\s.,;:!?)]|$)', 'gi'), '$1').replace(/[ \t]{2,}/g, ' ').replace(/^ | $/g, '');
+    } else {
+      v = v.replace(/\s+$/, '') + (v.trim() ? ' ' : '') + '#' + g + ' ';
+    }
+    ta.value = v; ta.focus(); ta.setSelectionRange(v.length, v.length);
+    renderCaptureTags();
+  });
   $('#captureInput').addEventListener('keydown', function (e) {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); capture(); }
   });
@@ -480,22 +582,35 @@
       case 'done': update(id, { status: 'done' }); break;
       case 'undone': update(id, { status: 'today' }); break;
       case 'delete': update(id, { status: 'deleted' }); break;
+      case 'tag':
+        update(id, { tags: (hasTag(t, extra) ? tagsOf(t).filter(function (g) { return g !== extra; }) : tagsOf(t).concat([extra])).join(' ') }); break;
+      case 'addtag':
+        var g = normTag(extra); if (g && !hasTag(t, g)) update(id, { tags: tagsOf(t).concat([g]).join(' ') }); else render(); break;
     }
   }
 
   $('#view-triage').addEventListener('click', function (e) {
     var b = e.target.closest('[data-act]'); if (!b || !triageId) return;
-    var a = b.dataset.act; if (a === 'due') return;
+    var a = b.dataset.act; if (a === 'due' || a === 'newtag') return;
     commitText(triageId, $('#view-triage .edit'));
     if (a === 'skip') { triageSkip++; renderTriage(); return; }
+    if (a === 'tag') { act(triageId, 'tag', b.dataset.tag); return; }
     var leaving = ['today', 'later', 'done', 'delete'].indexOf(a) >= 0;
     act(triageId, a);
     if (leaving) triageSkip = 0;
   });
   $('#view-triage').addEventListener('change', function (e) {
     if (e.target.dataset.act === 'due' && triageId) { e.target.blur(); act(triageId, 'due', e.target.value); }
+    if (e.target.dataset.act === 'newtag' && triageId && e.target.value.trim()) { var v = e.target.value; e.target.value = ''; act(triageId, 'addtag', v); }
   });
   $('#view-triage').addEventListener('input', function (e) { if (e.target.classList.contains('edit')) autosize(e.target); });
+  $('#view-triage').addEventListener('keydown', function (e) {
+    if (e.target.dataset.act === 'newtag' && e.key === 'Enter' && triageId) {
+      e.preventDefault(); var v = e.target.value; e.target.value = ''; e.target.blur();
+      commitText(triageId, $('#view-triage .edit')); act(triageId, 'addtag', v);
+      var ni = $('#view-triage .taginput'); if (ni) ni.focus();
+    }
+  });
   $('#view-triage').addEventListener('focusout', function (e) {
     if (e.target.classList.contains('edit') && triageId) commitText(triageId, e.target);
   });
@@ -503,10 +618,13 @@
   ['#view-today', '#view-later'].forEach(function (sel) {
     var el = $(sel);
     el.addEventListener('click', function (e) {
+      var f = e.target.closest('[data-filter]');
+      if (f) { filterTag = f.dataset.filter === filterTag ? '' : f.dataset.filter; store('capture.filter.v1', filterTag); expandedId = null; render(); return; }
       var b = e.target.closest('[data-act]'); if (!b) return;
       var row = b.closest('.row'); if (!row) return;
       var id = row.dataset.id, a = b.dataset.act;
-      if (a === 'due') return;
+      if (a === 'due' || a === 'newtag') return;
+      if (a === 'tag') { commitText(id, row.querySelector('.edit')); act(id, 'tag', b.dataset.tag); return; }
       commitText(id, row.querySelector('.edit'));
       if (a === 'expand') { expandedId = expandedId === id ? null : id; document.activeElement && document.activeElement.blur(); render(); return; }
       if (['done', 'today', 'later', 'delete', 'undone'].indexOf(a) >= 0) expandedId = null;
@@ -514,18 +632,31 @@
     });
     el.addEventListener('change', function (e) {
       if (e.target.dataset.act === 'due') { var row = e.target.closest('.row'); e.target.blur(); act(row.dataset.id, 'due', e.target.value); }
+      if (e.target.dataset.act === 'newtag' && e.target.value.trim()) { var r2 = e.target.closest('.row'), v2 = e.target.value; e.target.value = ''; act(r2.dataset.id, 'addtag', v2); }
     });
     el.addEventListener('input', function (e) { if (e.target.classList.contains('edit')) autosize(e.target); });
+    el.addEventListener('keydown', function (e) {
+      if (e.target.dataset.act === 'newtag' && e.key === 'Enter') {
+        e.preventDefault(); var row = e.target.closest('.row'), id = row.dataset.id, v = e.target.value; e.target.value = ''; e.target.blur();
+        commitText(id, row.querySelector('.edit')); act(id, 'addtag', v);
+        var ni = el.querySelector('.row[data-id="' + id + '"] .taginput'); if (ni) ni.focus();
+      }
+    });
     el.addEventListener('focusout', function (e) {
       if (e.target.classList.contains('edit')) { var row = e.target.closest('.row'); commitText(row.dataset.id, e.target); }
     });
   });
 
-  document.querySelectorAll('nav.tabs button').forEach(function (b) {
-    b.addEventListener('click', function () { if (view === b.dataset.view && view === 'triage') triageSkip = 0; show(b.dataset.view); });
+  document.querySelectorAll('nav.tabs button[data-view]').forEach(function (b) {
+    b.addEventListener('click', function () { closePop(); if (view === b.dataset.view && view === 'triage') triageSkip = 0; show(b.dataset.view); });
   });
-  $('#settingsBtn').addEventListener('click', function () { show('settings'); });
-  $('#syncStatus').addEventListener('click', function (e) { if (e.target.closest('[data-go]')) show('settings'); });
+  function closePop() { $('#syncPop').hidden = true; }
+  $('#syncBtn').addEventListener('click', function (e) { e.stopPropagation(); renderSync(); $('#syncPop').hidden = !$('#syncPop').hidden; });
+  $('#syncPop').addEventListener('click', function (e) { e.stopPropagation(); });
+  document.addEventListener('click', closePop);
+  $('#popSync').addEventListener('click', function () { sync(); });
+  $('#popSettings').addEventListener('click', function () { closePop(); show('settings'); });
+  $('#syncStatus').addEventListener('click', function (e) { if (e.target.closest('[data-go]')) { closePop(); show('settings'); } });
 
   /* ---------- sync ---------- */
   var syncTimer = null, syncing = false, again = false, lastError = '';
@@ -576,7 +707,8 @@
     store(LS.cfg, cfg);
     var m = $('#cfgMsg');
     if (!cfg.url) { m.className = ''; m.textContent = 'Saved. Using this device only.'; syncState = 'local'; render(); return; }
-    if (!/^https:\/\/script\.google(usercontent)?\.com\//.test(cfg.url)) { m.className = 'bad'; m.textContent = 'That doesn\'t look like an Apps Script web app URL (it should start with https://script.google.com/).'; return; }
+    if (/googleusercontent\.com/.test(cfg.url)) { m.className = 'bad'; m.textContent = 'That\'s a temporary Google link, not your web app address. In Apps Script, use Deploy → Manage deployments and copy the Web app URL (it ends in /exec).'; return; }
+    if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(cfg.url)) { m.className = 'bad'; m.textContent = 'That doesn\'t look like a web app address. It should start with https://script.google.com/ and end in /exec (from Deploy → Manage deployments).'; return; }
     m.className = ''; m.textContent = 'Testing…';
     sync().then(function (ok) {
       m.className = ok ? 'good' : 'bad';
