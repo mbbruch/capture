@@ -1,0 +1,638 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Capture">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#f5f4f0" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#18191b" media="(prefers-color-scheme: dark)">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<title>Capture</title>
+<style>
+  :root {
+    --bg: #f5f4f0; --card: #ffffff; --fg: #1d1d1f; --muted: #6e6e73; --line: #e3e1db;
+    --accent: #1f7a6d; --accent-soft: #dcefeb; --warn: #b4530e; --warn-soft: #fbeadc;
+    --danger: #b3261e; --chip: #efede8; --shadow: 0 1px 2px rgba(0,0,0,.05), 0 4px 16px rgba(0,0,0,.04);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #18191b; --card: #232427; --fg: #f2f2f2; --muted: #9a9aa0; --line: #34353a;
+      --accent: #4fb8a8; --accent-soft: #1f3b37; --warn: #f0a060; --warn-soft: #3d2a1b;
+      --danger: #ff6b61; --chip: #2e2f33; --shadow: none;
+    }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--fg); }
+  body {
+    font: 17px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    min-height: 100vh; padding-top: env(safe-area-inset-top);
+  }
+  button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+  textarea, input { font: inherit; font-size: 17px; color: var(--fg); }
+
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 18px 4px; max-width: 640px; margin: 0 auto;
+  }
+  .sync { font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+  .sync .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .sync.ok .dot { background: var(--accent); }
+  .sync.err .dot { background: var(--warn); }
+  .sync button { color: var(--accent); font-size: 13px; padding: 0; }
+  #settingsBtn { font-size: 22px; padding: 6px; color: var(--muted); line-height: 1; }
+
+  main { max-width: 640px; margin: 0 auto; padding: 6px 18px calc(96px + env(safe-area-inset-bottom)); }
+  .view { display: none; }
+  .view.active { display: block; }
+  h2 { font-size: 28px; margin: 8px 0 2px; letter-spacing: -.01em; }
+  .sub { color: var(--muted); margin: 0 0 16px; font-size: 15px; }
+
+  /* Capture */
+  #captureInput {
+    width: 100%; min-height: 150px; resize: none; border: 1.5px solid var(--line); border-radius: 18px;
+    background: var(--card); padding: 18px; font-size: 21px; line-height: 1.35; outline: none;
+    box-shadow: var(--shadow); margin-top: 8px;
+  }
+  #captureInput:focus { border-color: var(--accent); }
+  .primary {
+    display: block; width: 100%; margin-top: 12px; padding: 16px; border-radius: 14px;
+    background: var(--accent); color: #fff; font-weight: 600; font-size: 18px;
+  }
+  .primary:active { opacity: .85; }
+  .msg { min-height: 24px; margin: 12px 2px 0; color: var(--accent); font-weight: 500; font-size: 15px; transition: opacity .3s; }
+  .recent h3, .section-h { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 22px 2px 8px; font-weight: 600; }
+  .recent ul { list-style: none; margin: 0; padding: 0; }
+  .recent li { display: flex; align-items: center; gap: 10px; padding: 10px 2px; border-bottom: 1px solid var(--line); font-size: 15px; }
+  .recent li .t { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .recent li .s { color: var(--muted); font-size: 13px; }
+  .recent li button { color: var(--muted); font-size: 18px; padding: 0 4px; }
+
+  /* Triage */
+  .count { color: var(--muted); font-size: 15px; margin: 4px 2px 10px; }
+  .card { background: var(--card); border-radius: 18px; padding: 16px; box-shadow: var(--shadow); border: 1px solid var(--line); }
+  .edit {
+    width: 100%; border: 0; background: transparent; resize: none; outline: none;
+    font-size: 21px; line-height: 1.35; min-height: 64px; padding: 0;
+  }
+  .meta { color: var(--muted); font-size: 13px; margin: 6px 0 12px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip {
+    padding: 8px 14px; border-radius: 999px; background: var(--chip); font-size: 15px; color: var(--fg);
+    display: inline-flex; align-items: center; gap: 6px; border: 1.5px solid transparent;
+  }
+  .chip.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  .chip.date { position: relative; }
+  .chip.date input { border: 0; background: transparent; font-size: 15px; padding: 0; min-width: 0; color: inherit; }
+  .chip.date.on input { color: var(--accent); }
+  .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+  .act { padding: 16px 10px; border-radius: 14px; font-weight: 600; font-size: 17px; background: var(--card); border: 1.5px solid var(--line); }
+  .act.today { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .act.done { border-color: var(--accent); color: var(--accent); }
+  .act.del { color: var(--danger); }
+  .act:active { opacity: .8; }
+  .link { display: block; margin: 16px auto 0; color: var(--muted); font-size: 15px; padding: 8px; }
+  .empty { text-align: center; padding: 60px 10px; color: var(--muted); }
+  .empty .big { font-size: 22px; color: var(--fg); font-weight: 600; margin-bottom: 6px; }
+
+  /* Lists */
+  .warn { background: var(--warn-soft); color: var(--warn); padding: 12px 14px; border-radius: 12px; font-size: 15px; margin-bottom: 12px; }
+  ul.tasks { list-style: none; margin: 0; padding: 0; }
+  .row { background: var(--card); border: 1px solid var(--line); border-radius: 14px; margin-bottom: 8px; box-shadow: var(--shadow); }
+  .row-main { display: flex; align-items: flex-start; gap: 12px; padding: 14px; }
+  .check {
+    flex: none; width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--muted); margin-top: 1px;
+    display: grid; place-items: center; color: #fff; font-size: 15px;
+  }
+  .check.on { background: var(--accent); border-color: var(--accent); }
+  .row .body { flex: 1; min-width: 0; text-align: left; padding: 0; }
+  .row .text { word-wrap: break-word; }
+  .row.open .body .text { display: none; }
+  .row.isdone .text { color: var(--muted); text-decoration: line-through; }
+  .badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+  .badge { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--chip); color: var(--muted); font-weight: 600; }
+  .badge.u { background: var(--warn-soft); color: var(--warn); }
+  .badge.i { background: var(--accent-soft); color: var(--accent); }
+  .badge.late { background: var(--warn); color: #fff; }
+  .panel { padding: 0 14px 14px 52px; }
+  .panel .edit { font-size: 17px; min-height: 44px; border-bottom: 1px solid var(--line); margin-bottom: 10px; }
+  .rowacts { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+  .rowacts button { padding: 9px 14px; border-radius: 10px; border: 1.5px solid var(--line); font-size: 15px; font-weight: 600; }
+  .rowacts .go { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .rowacts .del { color: var(--danger); }
+  details.donebox { margin-top: 18px; }
+  details.donebox summary { color: var(--muted); font-size: 15px; padding: 8px 2px; cursor: pointer; }
+
+  /* Settings */
+  .field { display: block; margin: 14px 0; font-size: 15px; color: var(--muted); }
+  .field input { display: block; width: 100%; margin-top: 6px; padding: 12px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--card); }
+  .secondary { display: block; width: 100%; margin-top: 10px; padding: 14px; border-radius: 14px; border: 1.5px solid var(--line); font-weight: 600; background: var(--card); }
+  .small { font-size: 14px; color: var(--muted); }
+  #cfgMsg { margin-top: 10px; font-size: 15px; min-height: 22px; }
+  #cfgMsg.good { color: var(--accent); } #cfgMsg.bad { color: var(--danger); }
+
+  .banner { background: var(--accent-soft); color: var(--fg); border: 1.5px solid var(--accent); border-radius: 14px; padding: 14px 16px; margin: 6px 0 10px; font-size: 15px; }
+  .banner b { color: var(--accent); }
+  .banner button { color: var(--accent); font-weight: 600; font-size: 15px; padding: 6px 0 0; display: block; }
+  .copyrow { display: flex; gap: 8px; margin-top: 10px; }
+  .copyrow button { flex: 1; padding: 12px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--card); font-weight: 600; font-size: 15px; }
+
+  /* Tabs */
+  nav.tabs {
+    position: fixed; left: 0; right: 0; bottom: 0; display: flex; justify-content: center;
+    background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    border-top: 1px solid var(--line); padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+  }
+  nav.tabs .wrap { display: flex; width: 100%; max-width: 640px; }
+  nav.tabs button {
+    flex: 1; padding: 10px 4px 8px; font-size: 13px; font-weight: 600; color: var(--muted);
+    display: flex; flex-direction: column; align-items: center; gap: 3px; position: relative;
+  }
+  nav.tabs button .ic { font-size: 20px; line-height: 1; }
+  nav.tabs button.active { color: var(--accent); }
+  nav.tabs .n {
+    position: absolute; top: 2px; left: calc(50% + 8px); min-width: 18px; height: 18px; padding: 0 5px;
+    border-radius: 9px; background: var(--accent); color: #fff; font-size: 11px; line-height: 18px; text-align: center;
+  }
+  nav.tabs .n:empty { display: none; }
+</style>
+</head>
+<body>
+<header>
+  <div class="sync" id="syncStatus"></div>
+  <button id="settingsBtn" aria-label="Settings">⚙︎</button>
+</header>
+
+<main>
+  <div id="banner" class="banner" hidden></div>
+  <section id="view-capture" class="view active">
+    <textarea id="captureInput" placeholder="What just popped into your head?" enterkeyhint="done" autocomplete="off"></textarea>
+    <button id="captureBtn" class="primary">Capture</button>
+    <div id="captureMsg" class="msg"></div>
+    <div class="recent" id="recentBox">
+      <h3>Just captured</h3>
+      <ul id="recentList"></ul>
+    </div>
+  </section>
+
+  <section id="view-triage" class="view"></section>
+  <section id="view-today" class="view"></section>
+  <section id="view-later" class="view"></section>
+
+  <section id="view-settings" class="view">
+    <h2>Sync</h2>
+    <p class="sub">Tasks always save on this device first, then sync to your Google Sheet when online. Leave these blank to use this device only.</p>
+    <label class="field">Apps Script web app URL
+      <input id="cfgUrl" type="url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" autocapitalize="off" spellcheck="false">
+    </label>
+    <label class="field">Token
+      <input id="cfgToken" type="text" autocomplete="off" autocapitalize="off" spellcheck="false">
+    </label>
+    <button id="cfgSave" class="primary">Save and test</button>
+    <div id="cfgMsg"></div>
+    <button id="syncNow" class="secondary">Sync now</button>
+    <div class="copyrow"><button id="copyUrl">Copy URL</button><button id="copyToken">Copy token</button></div>
+    <p class="small">The Copy buttons are for setting up the Siri "Add task" shortcut.</p>
+    <p class="small" style="margin-top:22px">Tip: everything typed on separate lines in Capture becomes separate tasks. Completed and deleted items stay in the Google Sheet as a record.</p>
+  </section>
+</main>
+
+<nav class="tabs"><div class="wrap">
+  <button data-view="capture" class="active"><span class="ic">＋</span>Capture</button>
+  <button data-view="triage"><span class="ic">⇅</span>Sort<span class="n" id="n-triage"></span></button>
+  <button data-view="today"><span class="ic">◉</span>Today<span class="n" id="n-today"></span></button>
+  <button data-view="later"><span class="ic">☰</span>Later</button>
+</div></nav>
+
+<script>
+(function () {
+  'use strict';
+  var $ = function (s) { return document.querySelector(s); };
+  var LS = { tasks: 'capture.tasks.v1', pending: 'capture.pending.v1', cfg: 'capture.cfg.v1', last: 'capture.lastSync.v1' };
+  var TODAY_SOFT_CAP = 5;
+
+  function load(k, d) { try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
+  function store(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+
+  var tasks = load(LS.tasks, []);
+  var pending = load(LS.pending, {});      // id -> updated timestamp not yet confirmed by the server
+  var cfg = load(LS.cfg, { url: '', token: '' });
+  var lastSync = load(LS.last, 0);
+  var syncState = cfg.url ? 'idle' : 'local';
+  var view = 'capture';
+  var triageSkip = 0;
+  var expandedId = null;
+
+  /* ---------- data ---------- */
+  function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+  function pad(n) { return String(n).padStart(2, '0'); }
+  function todayStr() { var d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  function persist() { store(LS.tasks, tasks); store(LS.pending, pending); }
+  function byId(id) { for (var i = 0; i < tasks.length; i++) if (tasks[i].id === id) return tasks[i]; return null; }
+  function pendingCount() { return Object.keys(pending).length; }
+
+  function addTask(text) {
+    var now = Date.now();
+    var t = { id: uid(), text: text, status: 'inbox', urgency: '', importance: '', due: '', notes: '', created: now, updated: now, done_at: '' };
+    tasks.push(t); pending[t.id] = now;
+    return t;
+  }
+  function touch(t) {
+    t.updated = Math.max(Date.now(), (t.updated || 0) + 1);
+    pending[t.id] = t.updated;
+  }
+  function update(id, patch, opts) {
+    var t = byId(id); if (!t) return;
+    for (var k in patch) t[k] = patch[k];
+    if (patch.status === 'done') t.done_at = Date.now();
+    else if (patch.status) t.done_at = '';
+    touch(t); persist();
+    if (!opts || !opts.quiet) render();
+    scheduleSync();
+  }
+
+  function isToday(t) {
+    return t.status === 'today' || (t.status === 'later' && t.due && t.due <= todayStr());
+  }
+  function score(t) {
+    var s = 0;
+    if (t.due && t.due < todayStr()) s += 8;
+    if (t.urgency) s += 2;
+    if (t.importance) s += 2;
+    return s;
+  }
+  function inbox() { return tasks.filter(function (t) { return t.status === 'inbox'; }).sort(function (a, b) { return a.created - b.created; }); }
+  function todayList() {
+    return tasks.filter(isToday).sort(function (a, b) { return score(b) - score(a) || (a.due || '9').localeCompare(b.due || '9') || a.created - b.created; });
+  }
+  function laterList() {
+    return tasks.filter(function (t) { return t.status === 'later' && !isToday(t); })
+      .sort(function (a, b) { return (a.due || '9').localeCompare(b.due || '9') || score(b) - score(a) || a.created - b.created; });
+  }
+  function doneToday() {
+    var start = new Date(); start.setHours(0, 0, 0, 0);
+    return tasks.filter(function (t) { return t.status === 'done' && Number(t.done_at) >= start.getTime(); })
+      .sort(function (a, b) { return b.done_at - a.done_at; });
+  }
+
+  /* ---------- formatting ---------- */
+  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function ago(ms) {
+    var s = Math.round((Date.now() - ms) / 1000);
+    if (s < 45) return 'just now';
+    var m = Math.round(s / 60); if (m < 60) return m + ' min ago';
+    var h = Math.round(m / 60); if (h < 24) return h + ' hr ago';
+    var d = Math.round(h / 24); return d === 1 ? 'yesterday' : d + ' days ago';
+  }
+  function fmtDate(ymd) {
+    var p = ymd.split('-'); var d = new Date(+p[0], +p[1] - 1, +p[2]);
+    return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  }
+  function badges(t) {
+    var b = '';
+    if (t.urgency) b += '<span class="badge u">Urgent</span>';
+    if (t.importance) b += '<span class="badge i">Important</span>';
+    if (t.due) {
+      var td = todayStr();
+      if (t.due < td) b += '<span class="badge late">Overdue · ' + fmtDate(t.due) + '</span>';
+      else if (t.due === td) b += '<span class="badge">Due today</span>';
+      else b += '<span class="badge">Due ' + fmtDate(t.due) + '</span>';
+    }
+    return b ? '<div class="badges">' + b + '</div>' : '';
+  }
+  function chipsHtml(t) {
+    return '<div class="chips">' +
+      '<button class="chip ' + (t.urgency ? 'on' : '') + '" data-act="urgency">Urgent</button>' +
+      '<button class="chip ' + (t.importance ? 'on' : '') + '" data-act="importance">Important</button>' +
+      '<label class="chip date ' + (t.due ? 'on' : '') + '">Due <input type="date" data-act="due" value="' + esc(t.due || '') + '"></label>' +
+      '</div>';
+  }
+
+  /* ---------- rendering ---------- */
+  function editing(el) {
+    var a = document.activeElement;
+    return a && el.contains(a) && (a.tagName === 'TEXTAREA' || a.type === 'date');
+  }
+
+  function render() {
+    var nInbox = inbox().length, nToday = todayList().length;
+    $('#n-triage').textContent = nInbox || '';
+    $('#n-today').textContent = nToday || '';
+    renderSync();
+    renderRecent();
+    var el = $('#view-' + view);
+    if (editing(el)) return;
+    if (view === 'triage') renderTriage();
+    if (view === 'today') renderToday();
+    if (view === 'later') renderLater();
+  }
+
+  function renderSync() {
+    var el = $('#syncStatus'), n = pendingCount(), cls = '', txt;
+    if (!cfg.url) { txt = 'On this device only · <button data-go="settings">set up sync</button>'; }
+    else if (syncState === 'syncing') txt = 'Syncing…';
+    else if (syncState === 'offline') { cls = 'err'; txt = 'Offline' + (n ? ' · ' + n + ' waiting' : ''); }
+    else if (syncState === 'error') { cls = 'err'; txt = 'Sync problem' + (n ? ' · ' + n + ' waiting' : '') + ' · <button data-go="settings">details</button>'; }
+    else if (lastSync) { cls = n ? '' : 'ok'; txt = n ? n + ' waiting to sync' : 'Synced ' + ago(lastSync); }
+    else txt = 'Not synced yet';
+    el.className = 'sync ' + cls;
+    el.innerHTML = '<span class="dot"></span><span>' + txt + '</span>';
+  }
+
+  function renderRecent() {
+    var cutoff = Date.now() - 12 * 3600e3;
+    var recent = tasks.filter(function (t) { return t.created > cutoff && t.status !== 'deleted'; })
+      .sort(function (a, b) { return b.created - a.created; }).slice(0, 5);
+    $('#recentBox').style.display = recent.length ? '' : 'none';
+    var label = { inbox: 'in inbox', today: 'today', later: 'later', done: 'done' };
+    $('#recentList').innerHTML = recent.map(function (t) {
+      return '<li><span class="t">' + esc(t.text) + '</span><span class="s">' + (label[t.status] || '') + '</span>' +
+        (t.status === 'inbox' ? '<button data-undo="' + t.id + '" aria-label="Remove">×</button>' : '') + '</li>';
+    }).join('');
+  }
+
+  var triageId = null;
+  function renderTriage() {
+    var el = $('#view-triage'), list = inbox();
+    if (!list.length) {
+      triageId = null;
+      el.innerHTML = '<div class="empty"><div class="big">Inbox is empty</div><p>Everything you captured has a place.</p></div>';
+      return;
+    }
+    var t = list[triageSkip % list.length];
+    triageId = t.id;
+    el.innerHTML =
+      '<h2>Sort</h2><div class="count">' + list.length + ' to sort · one at a time</div>' +
+      '<div class="card"><textarea class="edit" rows="2">' + esc(t.text) + '</textarea>' +
+      '<div class="meta">Captured ' + ago(t.created) + '</div>' + chipsHtml(t) + '</div>' +
+      '<div class="actions">' +
+      '<button class="act today" data-act="today">Do today</button>' +
+      '<button class="act" data-act="later">Later</button>' +
+      '<button class="act done" data-act="done">Did it already</button>' +
+      '<button class="act del" data-act="delete">Delete</button>' +
+      '</div>' +
+      (list.length > 1 ? '<button class="link" data-act="skip">Skip for now</button>' : '');
+    autosize(el.querySelector('.edit'));
+  }
+
+  function rowHtml(t, ctx) {
+    var open = expandedId === t.id, done = t.status === 'done';
+    var acts = '';
+    if (open) {
+      if (ctx === 'today') acts += '<button data-act="later">Move to Later</button>';
+      if (ctx === 'later') acts += '<button class="go" data-act="today">Do today</button>';
+      if (ctx === 'done') acts += '<button data-act="undone">Not done</button>';
+      acts += '<button class="del" data-act="delete">Delete</button>';
+    }
+    return '<li class="row' + (done ? ' isdone' : '') + (open ? ' open' : '') + '" data-id="' + t.id + '" data-ctx="' + ctx + '">' +
+      '<div class="row-main">' +
+      '<button class="check' + (done ? ' on' : '') + '" data-act="' + (done ? 'undone' : 'done') + '" aria-label="Done">' + (done ? '✓' : '') + '</button>' +
+      '<button class="body" data-act="expand"><div class="text">' + esc(t.text) + '</div>' + badges(t) + '</button>' +
+      '</div>' +
+      (open ? '<div class="panel"><textarea class="edit" rows="1">' + esc(t.text) + '</textarea>' + chipsHtml(t) + '<div class="rowacts">' + acts + '</div></div>' : '') +
+      '</li>';
+  }
+
+  function renderToday() {
+    var el = $('#view-today'), list = todayList(), done = doneToday();
+    var d = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+    var h = '<h2>Today</h2><p class="sub">' + d + '</p>';
+    if (list.length > TODAY_SOFT_CAP) h += '<div class="warn">That\'s ' + list.length + ' things. Pick the 3–5 that matter most and move the rest to Later.</div>';
+    if (!list.length) h += '<div class="empty"><div class="big">' + (done.length ? 'All clear' : 'Nothing planned yet') + '</div><p>' +
+      (done.length ? 'Nice work today.' : 'Sort your inbox, or pull something in from Later.') + '</p></div>';
+    else h += '<ul class="tasks">' + list.map(function (t) { return rowHtml(t, 'today'); }).join('') + '</ul>';
+    if (done.length) h += '<details class="donebox"' + (expandedInDone() ? ' open' : '') + '><summary>Done today (' + done.length + ')</summary><ul class="tasks">' +
+      done.map(function (t) { return rowHtml(t, 'done'); }).join('') + '</ul></details>';
+    el.innerHTML = h;
+    el.querySelectorAll('.edit').forEach(autosize);
+  }
+  function expandedInDone() { var t = expandedId && byId(expandedId); return t && t.status === 'done'; }
+
+  function renderLater() {
+    var el = $('#view-later'), list = laterList();
+    var h = '<h2>Later</h2><p class="sub">Everything you\'ve decided to do, but not today. Dated items move to Today on their day.</p>';
+    if (!list.length) h += '<div class="empty"><div class="big">Nothing here</div><p>Items you sort as "Later" will wait here.</p></div>';
+    else h += '<ul class="tasks">' + list.map(function (t) { return rowHtml(t, 'later'); }).join('') + '</ul>';
+    el.innerHTML = h;
+    el.querySelectorAll('.edit').forEach(autosize);
+  }
+
+  function autosize(ta) {
+    if (!ta) return;
+    ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px';
+  }
+
+  function show(v) {
+    view = v; expandedId = null;
+    document.querySelectorAll('.view').forEach(function (s) { s.classList.toggle('active', s.id === 'view-' + v); });
+    document.querySelectorAll('nav.tabs button').forEach(function (b) { b.classList.toggle('active', b.dataset.view === v); });
+    if (v === 'settings') { $('#cfgUrl').value = cfg.url || ''; $('#cfgToken').value = cfg.token || ''; }
+    render();
+    window.scrollTo(0, 0);
+    if (v === 'capture') setTimeout(function () { $('#captureInput').focus(); }, 50);
+  }
+
+  /* ---------- capture ---------- */
+  var msgTimer;
+  function flash(text) {
+    var m = $('#captureMsg'); m.textContent = text; m.style.opacity = 1;
+    clearTimeout(msgTimer); msgTimer = setTimeout(function () { m.style.opacity = 0; }, 2500);
+  }
+  function capture() {
+    var ta = $('#captureInput');
+    var lines = ta.value.split(/\n+/).map(function (s) { return s.trim(); }).filter(Boolean);
+    if (!lines.length) { ta.focus(); return; }
+    lines.forEach(addTask); persist();
+    ta.value = '';
+    var n = inbox().length;
+    flash((lines.length > 1 ? 'Saved ' + lines.length + ' items ✓' : 'Saved ✓') + '  ·  ' + n + ' in inbox');
+    render(); scheduleSync(); ta.focus();
+  }
+  $('#captureBtn').addEventListener('click', capture);
+  $('#captureInput').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); capture(); }
+  });
+  $('#recentList').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-undo]'); if (b) update(b.dataset.undo, { status: 'deleted' });
+  });
+
+  /* ---------- shared item actions ---------- */
+  function commitText(id, ta) {
+    var t = byId(id); if (!t || !ta) return;
+    var v = ta.value.trim();
+    if (v && v !== t.text) { t.text = v; touch(t); persist(); scheduleSync(); }
+  }
+  function act(id, a, extra) {
+    var t = byId(id); if (!t) return;
+    switch (a) {
+      case 'urgency': update(id, { urgency: t.urgency ? '' : 'high' }); break;
+      case 'importance': update(id, { importance: t.importance ? '' : 'high' }); break;
+      case 'due': update(id, { due: extra || '' }); break;
+      case 'today': update(id, { status: 'today' }); break;
+      case 'later':
+        // Moving out of Today: drop a due date that would immediately pull it back in.
+        update(id, (t.status !== 'inbox' && t.due && t.due <= todayStr()) ? { status: 'later', due: '' } : { status: 'later' }); break;
+      case 'done': update(id, { status: 'done' }); break;
+      case 'undone': update(id, { status: 'today' }); break;
+      case 'delete': update(id, { status: 'deleted' }); break;
+    }
+  }
+
+  $('#view-triage').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-act]'); if (!b || !triageId) return;
+    var a = b.dataset.act; if (a === 'due') return;
+    commitText(triageId, $('#view-triage .edit'));
+    if (a === 'skip') { triageSkip++; renderTriage(); return; }
+    var leaving = ['today', 'later', 'done', 'delete'].indexOf(a) >= 0;
+    act(triageId, a);
+    if (leaving) triageSkip = 0;
+  });
+  $('#view-triage').addEventListener('change', function (e) {
+    if (e.target.dataset.act === 'due' && triageId) { e.target.blur(); act(triageId, 'due', e.target.value); }
+  });
+  $('#view-triage').addEventListener('input', function (e) { if (e.target.classList.contains('edit')) autosize(e.target); });
+  $('#view-triage').addEventListener('focusout', function (e) {
+    if (e.target.classList.contains('edit') && triageId) commitText(triageId, e.target);
+  });
+
+  ['#view-today', '#view-later'].forEach(function (sel) {
+    var el = $(sel);
+    el.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-act]'); if (!b) return;
+      var row = b.closest('.row'); if (!row) return;
+      var id = row.dataset.id, a = b.dataset.act;
+      if (a === 'due') return;
+      commitText(id, row.querySelector('.edit'));
+      if (a === 'expand') { expandedId = expandedId === id ? null : id; document.activeElement && document.activeElement.blur(); render(); return; }
+      if (['done', 'today', 'later', 'delete', 'undone'].indexOf(a) >= 0) expandedId = null;
+      act(id, a);
+    });
+    el.addEventListener('change', function (e) {
+      if (e.target.dataset.act === 'due') { var row = e.target.closest('.row'); e.target.blur(); act(row.dataset.id, 'due', e.target.value); }
+    });
+    el.addEventListener('input', function (e) { if (e.target.classList.contains('edit')) autosize(e.target); });
+    el.addEventListener('focusout', function (e) {
+      if (e.target.classList.contains('edit')) { var row = e.target.closest('.row'); commitText(row.dataset.id, e.target); }
+    });
+  });
+
+  document.querySelectorAll('nav.tabs button').forEach(function (b) {
+    b.addEventListener('click', function () { if (view === b.dataset.view && view === 'triage') triageSkip = 0; show(b.dataset.view); });
+  });
+  $('#settingsBtn').addEventListener('click', function () { show('settings'); });
+  $('#syncStatus').addEventListener('click', function (e) { if (e.target.closest('[data-go]')) show('settings'); });
+
+  /* ---------- sync ---------- */
+  var syncTimer = null, syncing = false, again = false, lastError = '';
+  function scheduleSync(delay) {
+    if (!cfg.url || !cfg.token) return;
+    clearTimeout(syncTimer); syncTimer = setTimeout(sync, delay == null ? 800 : delay);
+  }
+  function sync() {
+    if (!cfg.url || !cfg.token) { syncState = 'local'; renderSync(); return Promise.resolve(false); }
+    if (syncing) { again = true; return Promise.resolve(false); }
+    syncing = true; syncState = 'syncing'; renderSync();
+    var sent = {}; for (var k in pending) sent[k] = pending[k];
+    var body = JSON.stringify({ token: cfg.token, tasks: tasks.filter(function (t) { return sent[t.id] !== undefined; }) });
+    return fetch(cfg.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: body, redirect: 'follow' })
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        if (!data || !data.ok) throw new Error((data && data.error) || 'Unexpected response');
+        for (var id in sent) if (pending[id] === sent[id]) delete pending[id];
+        var local = {}; tasks.forEach(function (t) { local[t.id] = t; });
+        var seen = {};
+        var merged = data.tasks.map(function (st) {
+          seen[st.id] = true;
+          var lt = local[st.id];
+          if (lt && (pending[lt.id] !== undefined || lt.updated > st.updated)) return lt; // edited here since sending
+          return st;
+        });
+        tasks.forEach(function (t) { if (!seen[t.id] && pending[t.id] !== undefined) merged.push(t); });
+        tasks = merged; persist();
+        lastSync = Date.now(); store(LS.last, lastSync);
+        syncState = 'ok'; lastError = '';
+        return true;
+      })
+      .catch(function (err) {
+        lastError = String(err && err.message || err);
+        syncState = navigator.onLine === false ? 'offline' : 'error';
+        return false;
+      })
+      .then(function (ok) {
+        syncing = false; render();
+        if (again) { again = false; scheduleSync(300); }
+        else if (!ok && syncState !== 'offline') scheduleSync(30000);
+        return ok;
+      });
+  }
+
+  $('#cfgSave').addEventListener('click', function () {
+    cfg = { url: $('#cfgUrl').value.trim(), token: $('#cfgToken').value.trim() };
+    store(LS.cfg, cfg);
+    var m = $('#cfgMsg');
+    if (!cfg.url) { m.className = ''; m.textContent = 'Saved. Using this device only.'; syncState = 'local'; render(); return; }
+    if (!/^https:\/\/script\.google(usercontent)?\.com\//.test(cfg.url)) { m.className = 'bad'; m.textContent = 'That doesn\'t look like an Apps Script web app URL (it should start with https://script.google.com/).'; return; }
+    m.className = ''; m.textContent = 'Testing…';
+    sync().then(function (ok) {
+      m.className = ok ? 'good' : 'bad';
+      m.textContent = ok ? 'Connected. ' + tasks.filter(function (t) { return t.status !== 'deleted'; }).length + ' items in sync.' : 'Couldn\'t connect: ' + lastError;
+    });
+  });
+  $('#syncNow').addEventListener('click', function () {
+    var m = $('#cfgMsg'); m.className = ''; m.textContent = 'Syncing…';
+    sync().then(function (ok) { m.className = ok ? 'good' : 'bad'; m.textContent = ok ? 'Synced.' : (cfg.url ? 'Couldn\'t sync: ' + lastError : 'Add a URL and token first.'); });
+  });
+
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible') { render(); sync(); if (view === 'capture') $('#captureInput').focus(); }
+  });
+  window.addEventListener('online', function () { sync(); });
+  setInterval(function () { if (document.visibilityState === 'visible') sync(); }, 60000);
+  setInterval(renderSync, 30000);
+
+  /* ---------- one-tap setup link: ?u=<web app url>&t=<token> ---------- */
+  var params = new URLSearchParams(location.search);
+  var standalone = window.navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+  if (params.get('u') && params.get('t')) {
+    var linkKey = params.get('u') + '|' + params.get('t');
+    // Apply a link the first time it's seen. The Home Screen icon re-opens the same link on every launch,
+    // so a link that was already applied must not overwrite settings changed by hand later.
+    if (!cfg.url || load('capture.lastLink.v1', '') !== linkKey) {
+      cfg = { url: params.get('u').trim(), token: params.get('t').trim() };
+      store(LS.cfg, cfg); store('capture.lastLink.v1', linkKey);
+      syncState = 'idle';
+      var ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
+      if (!standalone) {
+        var b = $('#banner');
+        b.innerHTML = '<b>Connected to your Google Sheet.</b><br>' +
+          (ios ? 'Last step: tap the Share button below, then <b>Add to Home Screen</b>, then Add. Open Capture from the new icon after that.'
+               : 'You can bookmark this page, or add it to your home screen from the browser menu.') +
+          '<button id="bannerClose">Got it</button>';
+        b.hidden = false;
+        $('#bannerClose').addEventListener('click', function () { b.hidden = true; });
+      }
+    }
+  }
+
+  function copyText(text, btn) {
+    var done = function () { var o = btn.textContent; btn.textContent = 'Copied ✓'; setTimeout(function () { btn.textContent = o; }, 1500); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, function () { prompt('Copy this:', text); });
+    else prompt('Copy this:', text);
+  }
+  $('#copyUrl').addEventListener('click', function () { if (cfg.url) copyText(cfg.url, this); });
+  $('#copyToken').addEventListener('click', function () { if (cfg.token) copyText(cfg.token, this); });
+
+  var start = (location.hash || '').replace('#', '');
+  show(['triage', 'today', 'later', 'settings'].indexOf(start) >= 0 ? start : 'capture');
+  sync();
+
+  window.__capture = { get tasks() { return tasks; }, get pending() { return pending; }, sync: sync }; // for debugging
+})();
+</script>
+</body>
+</html>
